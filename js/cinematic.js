@@ -223,105 +223,91 @@
         ? `https://wsrv.nl/?url=${src}&w=${w}&q=85&output=webp&we&maxage=1y`
         : src;
 
-    // Gallery = every [data-lightbox] trigger, in document order
+    const closeBtn = $('.lightbox-close', lb);
+    const status = $('#lbStatus');
+    let opener = null;
     let items = [];
     let idx = -1;
-    const collect = () => {
-      items = $$('[data-lightbox]').map(el => ({
-        src: el.getAttribute('data-lightbox'),
-        cap: (el.getAttribute('data-cap') || ($('img', el) || el).getAttribute?.('alt') || '')
-          .split('—')[0].trim()
-      })).filter(it => it.src);
-    };
+    let requestId = 0;
 
-    const pad = (n) => String(n).padStart(2, '0');
-    const updateHud = () => {
-      if (counter) counter.textContent = items.length ? `FR ${pad(idx + 1)} / ${pad(items.length)}` : '';
-      if (cap) cap.textContent = (items[idx] && items[idx].cap) || '';
-    };
-    const preload = (i) => {
-      const it = items[(i + items.length) % items.length];
-      if (it) { const im = new Image(); im.src = sized(it.src); }
-    };
-
-    const isImgMode = () => idx >= 0;
-    const show = (i, instant = false) => {
-      if (!items.length) return;
+    const show = (i) => {
+      if (!lb.open || !items.length) return;
       idx = (i + items.length) % items.length;
-      const swap = () => {
-        stage.innerHTML = `<img src="${sized(items[idx].src)}" alt="${items[idx].cap || 'Selected work — Sudip Mondal'}">`;
-        const im = $('img', stage);
-        if (im) im.addEventListener('error', () => { im.src = items[idx].src; }, { once: true });
-        stage.classList.remove('is-switching');
-        updateHud();
-        preload(idx + 1); preload(idx - 1);
+      // Snapshot this frame. A later navigation or close invalidates every attempt.
+      const id = ++requestId;
+      const trigger = items[idx];
+      const thumb = $('img', trigger);
+      const source = trigger.dataset.lightbox;
+      const caption = thumb.alt;
+      const position = 'Photograph ' + (idx + 1) + ' of ' + items.length;
+      const candidates = [...new Set([sized(source), source, thumb.currentSrc || thumb.src])].filter(Boolean);
+      const current = () => lb.open && requestId === id;
+      const pad = n => String(n).padStart(2, '0');
+      counter.textContent = 'FR ' + pad(idx + 1) + ' / ' + pad(items.length);
+      cap.textContent = caption;
+      stage.textContent = 'Loading photograph…';
+      status.textContent = position + '. ' + caption;
+
+      const load = () => {
+        if (!current()) return;
+        const url = candidates.shift();
+        if (!url) {
+          stage.textContent = 'Photograph unavailable. Try the previous or next photograph.';
+          status.textContent = position + '. ' + stage.textContent;
+          return;
+        }
+        const image = new Image();
+        image.alt = caption;
+        image.onload = () => {
+          if (current()) stage.replaceChildren(image);
+        };
+        image.onerror = load;
+        image.src = url;
       };
-      if (instant || reduce) { swap(); return; }
-      stage.classList.add('is-switching');
-      setTimeout(swap, 160);
+      load();
     };
 
-    const open = (html) => {
-      stage.innerHTML = html;
-      lb.classList.add('open');
-      lb.setAttribute('aria-hidden', 'false');
-      document.body.classList.add('lb-lock');
-    };
     const close = () => {
-      lb.classList.remove('open');
-      lb.setAttribute('aria-hidden', 'true');
-      document.body.classList.remove('lb-lock');
-      stage.innerHTML = '';
+      if (!lb.open) return;
+      ++requestId;
+      items = [];
       idx = -1;
-      if (counter) counter.textContent = '';
-      if (cap) cap.textContent = '';
+      stage.replaceChildren();
+      counter.textContent = cap.textContent = status.textContent = '';
+      document.body.classList.remove('lb-lock');
+      lb.close();
+      opener?.focus({ preventScroll: true });
+      opener = null;
     };
 
     document.addEventListener('click', (e) => {
-      const trigger = e.target.closest('[data-lightbox]');
-      if (trigger) {
-        e.preventDefault();
-        collect();
-        const src = trigger.getAttribute('data-lightbox');
-        const i = items.findIndex(it => it.src === src);
-        open('');
-        show(i === -1 ? 0 : i, true);
-      }
+      const trigger = e.target.closest('button[data-lightbox]');
+      if (!trigger || lb.open || trigger.closest('[inert]')) return;
+      items = $$('button[data-lightbox]').filter(button => !button.closest('[inert]'));
+      opener = trigger;
+      document.body.classList.add('lb-lock');
+      lb.showModal();
+      closeBtn.focus();
+      show(items.indexOf(trigger));
     });
-    if (prevBtn) prevBtn.addEventListener('click', (e) => { e.stopPropagation(); show(idx - 1); });
-    if (nextBtn) nextBtn.addEventListener('click', (e) => { e.stopPropagation(); show(idx + 1); });
-
-    // Featured reel → YouTube
-    const reel = $('.fm-reel');
-    if (reel) reel.addEventListener('click', () => {
-      const id = reel.getAttribute('data-yt');
-      if (id && id !== 'REPLACE_WITH_SHOWREEL_ID') {
-        idx = -1;
-        open(`<iframe src="https://www.youtube.com/embed/${id}?autoplay=1&rel=0" title="Showreel" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`);
-      } else {
-        window.open('https://www.youtube.com/@bunnyxdneo', '_blank', 'noopener');
-      }
-    });
-    // Work card video lightbox (data-video attribute)
-    document.addEventListener('click', (e) => {
-      const card = e.target.closest('[data-video]');
-      if (card) {
-        const id = card.getAttribute('data-video');
+    closeBtn.addEventListener('click', close);
+    prevBtn.addEventListener('click', () => show(idx - 1));
+    nextBtn.addEventListener('click', () => show(idx + 1));
+    lb.addEventListener('click', e => { if (e.target === lb) close(); });
+    lb.addEventListener('cancel', e => { e.preventDefault(); close(); });
+    lb.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
-        if (id && id !== 'REPLACE_WITH_FILM_ID') {
-          idx = -1;
-          open(`<iframe src="https://www.youtube.com/embed/${id}?autoplay=1&rel=0" title="Chasing Shadows" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`);
-        } else {
-          window.open('https://www.youtube.com/@bunnyxdneo', '_blank', 'noopener');
+        show(idx + (e.key === 'ArrowRight' ? 1 : -1));
+      } else if (e.key === 'Tab') {
+        // Keep the tab loop within the dialog, including at browser chrome boundaries.
+        const first = e.shiftKey ? nextBtn : closeBtn;
+        const last = e.shiftKey ? closeBtn : nextBtn;
+        if (document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
         }
       }
-    });
-    lb.addEventListener('click', (e) => { if (e.target === lb || e.target.closest('.lightbox-close')) close(); });
-    document.addEventListener('keydown', (e) => {
-      if (!lb.classList.contains('open')) return;
-      if (e.key === 'Escape') close();
-      if (isImgMode() && e.key === 'ArrowLeft') { e.preventDefault(); show(idx - 1); }
-      if (isImgMode() && e.key === 'ArrowRight') { e.preventDefault(); show(idx + 1); }
     });
   })();
 
@@ -332,12 +318,15 @@
     if (!tabs.length || !cards.length) return;
     tabs.forEach(tab => {
       tab.addEventListener('click', () => {
-        tabs.forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
+        tabs.forEach(t => {
+          t.classList.toggle('active', t === tab);
+          t.setAttribute('aria-pressed', String(t === tab));
+        });
         const filter = tab.getAttribute('data-filter');
         cards.forEach(card => {
           const match = filter === 'all' || card.getAttribute('data-category') === filter;
           card.classList.toggle('wc-hidden', !match);
+          card.inert = !match;
         });
       });
     });
@@ -350,6 +339,10 @@
       const prev = document.getElementById(prevId);
       const next = document.getElementById(nextId);
       if (!track) return;
+      const nav = prev.closest('.fm-nav');
+      const updateNav = () => { nav.hidden = track.scrollWidth <= track.clientWidth + 1; };
+      updateNav();
+      new ResizeObserver(updateNav).observe(track);
       const step = () => {
         const slide = track.querySelector('.fm-slide');
         const gap = parseFloat(getComputedStyle(track).columnGap || getComputedStyle(track).gap) || 16;
@@ -360,44 +353,6 @@
     };
     wire('hospFan', 'hospPrev', 'hospNext');
     wire('corpFan', 'corpPrev', 'corpNext');
-  })();
-
-  /* ---------- 12. BEFORE / AFTER SLIDER ---------- */
-  (() => {
-    const slider = $('#cgSlider');
-    const graded = $('#cgGraded');
-    const handle = $('#cgHandle');
-    if (!slider || !graded || !handle) return;
-    let dragging = false;
-    const set = (clientX) => {
-      const r = slider.getBoundingClientRect();
-      const p = clamp(((clientX - r.left) / r.width) * 100, 0, 100);
-      graded.style.clipPath = `inset(0 0 0 ${p}%)`;
-      handle.style.left = `${p}%`;
-    };
-    const start = (e) => { dragging = true; slider.classList.add('dragging'); set(e.clientX); };
-    const move = (e) => { if (dragging) set(e.clientX); };
-    const end = () => { dragging = false; slider.classList.remove('dragging'); };
-    slider.addEventListener('pointerdown', start);
-    window.addEventListener('pointermove', move, { passive: true });
-    window.addEventListener('pointerup', end);
-    slider.style.cursor = 'ew-resize';
-
-    // pair switcher
-    const rawImg = $('#cgRawImg');
-    const gradedImg = $('#cgGradedImg');
-    $$('.cg-pair-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        $$('.cg-pair-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const src = btn.dataset.src;
-        if (rawImg) rawImg.src = src;
-        if (gradedImg) gradedImg.src = src;
-        // reset handle to centre
-        graded.style.clipPath = 'inset(0 0 0 50%)';
-        handle.style.left = '50%';
-      });
-    });
   })();
 
   /* ---------- 13. ENQUIRY WIZARD (3-step) ---------- */
@@ -431,11 +386,16 @@
     });
 
     const goTo = (idx) => {
+      const previous = current;
       current = clamp(idx, 0, panels.length - 1);
       panels.forEach((p, i) => p.classList.toggle('active', i === current));
       steps.forEach((s, i) => s.classList.toggle('active', i <= current));
       if (barFill) barFill.style.width = ((current + 1) / panels.length) * 100 + '%';
       if (label) label.textContent = `Step ${current + 1} of ${panels.length} · ${titles[current] || ''}`;
+
+      if (previous === 1 && current === 2) {
+        $('#f-name', panels[current])?.focus();
+      }
     };
 
     const validatePanel = (idx) => {
@@ -462,6 +422,11 @@
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!validatePanel(current)) return;
+      if (current < panels.length - 1) {
+        goTo(current + 1);
+        return;
+      }
+
       const btn = form.querySelector('[type="submit"]');
       const origText = btn ? btn.textContent : '';
       const errDiv = $('#formError');
