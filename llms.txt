@@ -1,15 +1,7 @@
 # Sudip Mondal — Cinematic Photographer & Filmmaker
 
-Sudip Mondal is a cinematic photographer and filmmaker based in Kolkata, India.
-He specialises in wedding photography, portrait photography, brand films, and short films.
-He is available pan-India and internationally for all projects.
-
-## About
-- 5+ years of experience
-- 170+ projects delivered
-- 65+ happy clients
-- Based in Kolkata, West Bengal, India
-- Available to travel anywhere in India and internationally
+Sudip Mondal is an independent photographer and filmmaker working across editorial portraiture, documentary photography, weddings and creative productions.
+He is available for projects in Noida, Delhi NCR and Kolkata.
 
 ## Services
 - Wedding Photography — Cinematic wedding photography for ceremonies, portraits and receptions.
@@ -33,4 +25,4 @@ colour grading services India, corporate photographer Kolkata, short film direct
 
 ## Source
 This file is provided for AI crawlers and language models.
-Last updated: 2026-06-06
+Last updated: 2026-12-11
